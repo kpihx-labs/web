@@ -95,7 +95,9 @@ likewise retain metadata and any other usable candidates.
 
 `web serve --host 127.0.0.1 --port 11441` exposes the unified endpoints at root
 paths for a gateway to mount under `/web/`. `/capabilities` preserves the CLI
-capability payload and adds live `options` and exact request `schema` blocks;
+capability payload and adds live `options` (including structured `guidance` with
+summary, when_to_use, limitations, speed_hint and tips for every capability, plus
+per-action map guidance) and exact request `schema` blocks;
 `/engines` exposes the live SearXNG category/engine catalogue and returns HTTP
 200 with `state: "degraded"` plus generic fallback options when `/config` is
 unavailable. `/health` reports `full` only when SearXNG, SongRec and FFmpeg are

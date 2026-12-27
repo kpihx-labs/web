@@ -213,6 +213,8 @@ def test_capabilities_discover_live_options_and_exact_schema(client, monkeypatch
         lambda name: f"/usr/bin/{name}" if name in {"songrec", "ffmpeg"} else None,
     )
     body = client.get("/capabilities").json()
+    assert set(body["options"]) == set(serve.GUIDANCE)
+    assert all("guidance" in section for section in body["options"].values())
     search = body["options"]["search"]
     assert search["discovery"] == "live" and search["detail"] is None
     assert search["categories"] == ["general", "news"]
@@ -267,6 +269,87 @@ def test_capabilities_discover_live_options_and_exact_schema(client, monkeypatch
     assert engines["active_engines_count"] == 2
     assert engines["top_engines"] == ["bing", "duckduckgo"]
     assert engines["engines_by_category"]["news"] == ["bing"]
+
+
+def test_capabilities_guidance_covers_every_section(client, monkeypatch):
+    async def offline():
+        return None
+
+    monkeypatch.setattr(serve, "_searxng_config", offline)
+    options = client.get("/capabilities").json()["options"]
+    sections = {
+        "search",
+        "fetch",
+        "crawl",
+        "audio",
+        "map",
+        "archive",
+        "similar",
+    }
+    assert set(options) == sections
+    shape = {"summary", "when_to_use", "limitations", "speed_hint", "tips"}
+    for name in sections:
+        guidance = options[name]["guidance"]
+        assert set(guidance) >= shape
+        assert all(
+            isinstance(guidance[key], str) and guidance[key] for key in shape - {"tips"}
+        )
+        assert isinstance(guidance["tips"], list) and len(guidance["tips"]) >= 3
+        assert all(isinstance(tip, str) and tip for tip in guidance["tips"])
+
+    def text(name):
+        return " ".join(
+            [options[name]["guidance"][key] for key in shape - {"tips"}]
+            + options[name]["guidance"]["tips"]
+        ).lower()
+
+    search = text("search")
+    assert "searxng" in search and "cache" in search
+    assert "categories" in search and "time_range" in search and "lang" in search
+
+    fetch = text("fetch")
+    assert "ssrf" in fetch and "javascript" in fetch and "browser" in fetch
+    assert "loopback" in fetch and "private" in fetch and "tailnet" in fetch
+
+    crawl = text("crawl")
+    assert "robots" in crawl and "ssrf" in crawl and "bounded" in crawl
+
+    audio = text("audio")
+    assert "shazam" in audio and "songrec" in audio and "ffmpeg" in audio
+    assert "recording" in audio and "hum" in audio and "5-12" in audio
+    assert "paid" in audio and "best-effort" in audio
+
+    archive = text("archive")
+    assert "wayback" in archive and "snapshot" in archive and "ssrf" in archive
+
+    similar = text("similar")
+    assert "lexical" in similar and "semantic" in similar
+
+    map_actions = options["map"]["guidance"]["actions"]
+    assert set(map_actions) == {"search", "query", "route"}
+    for body in map_actions.values():
+        assert set(body) == shape
+        assert all(isinstance(body[key], str) and body[key] for key in shape - {"tips"})
+        assert isinstance(body["tips"], list) and body["tips"]
+    assert (
+        "nominatim"
+        in " ".join(
+            [map_actions["search"][key] for key in shape - {"tips"}]
+            + map_actions["search"]["tips"]
+        ).lower()
+    )
+    assert (
+        "overpass ql"
+        in " ".join(
+            [map_actions["query"][key] for key in shape - {"tips"}]
+            + map_actions["query"]["tips"]
+        ).lower()
+    )
+    route = " ".join(
+        [map_actions["route"][key] for key in shape - {"tips"}]
+        + map_actions["route"]["tips"]
+    ).lower()
+    assert "brouter" in route and "vertices" in route and "profile" in route
 
 
 def test_engines_degrades_gracefully_without_backend(client, monkeypatch):

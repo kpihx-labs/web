@@ -96,6 +96,249 @@ MAP_ACTION_SCHEMAS = {
     },
 }
 
+
+def _guidance(summary, when_to_use, limitations, speed_hint, tips, **extra):
+    """Single structured self-documenting guidance shape for every capability."""
+    return {
+        "summary": summary,
+        "when_to_use": when_to_use,
+        "limitations": limitations,
+        "speed_hint": speed_hint,
+        "tips": list(tips),
+        **extra,
+    }
+
+
+GUIDANCE = {
+    "search": _guidance(
+        summary=(
+            "Live multi-engine SearXNG metasearch over indexed sources; no persistent "
+            "search result cache is ever read or written."
+        ),
+        when_to_use=(
+            "Discover public candidate URLs, titles and snippets across several search "
+            "engines before fetching or comparing the actual documents."
+        ),
+        limitations=(
+            "Results are candidates, not verified page content; coverage is never "
+            "exhaustive and upstream CAPTCHA/429/rate limits can yield partial results. "
+            "Queries pass through to each engine's own syntax; unknown engines fail, "
+            "and a healthy engine catalogue does not prove every provider currently works."
+        ),
+        speed_hint=(
+            "Usually a few seconds per page request within the 30s default timeout; "
+            "extra pages and retries each take a separate budget."
+        ),
+        tips=[
+            "Choose from the live 'categories', 'languages', 'time_ranges' and 'top_engines' choices in this options block; set categories='news', time_range='week' or lang='en' to narrow scope, with lang='auto' mapping to backend 'all'.",
+            "Pass engines as a comma-separated exact name list from GET /engines; combine quotes, site:, filetype:, intitle:, OR and exclusions subject to each upstream engine's syntax.",
+            "Raise 'pages' when you need deeper candidate collection; changing 'limit' only caps returned results after collection.",
+            "Verify promising URLs with POST /fetch; a snippet is not proof of the page's content.",
+        ],
+    ),
+    "fetch": _guidance(
+        summary=(
+            "Single static HTTP(S) HTML/document retrieval with MIME/access classification, "
+            "optional CSS selection and a strict DNS-resolved SSRF guard."
+        ),
+        when_to_use=(
+            "Read one public page or supported document (including CSS-selected text) "
+            "after search, or inspect its extracted links and access state."
+        ),
+        limitations=(
+            "Does not execute JavaScript, render the DOM or handle clicks/scroll/SPA "
+            "loaders — use a real browser for JS-gated pages. An HTTP 200 login or "
+            "interstitial page is not verified content. The SSRF guard allows HTTP(S) "
+            "only without credentials and blocks localhost/.local/.internal plus "
+            "loopback, private, CGNAT (Tailnet 100.64/10), link-local, ULA and other "
+            "non-global DNS answers on the initial request and every redirect; it is "
+            "a best-effort guard, not a DNS-rebinding sandbox."
+        ),
+        speed_hint=(
+            "Typically sub-second to a few seconds for one request, bounded by the 30s "
+            "timeout and 10 MB response cap."
+        ),
+        tips=[
+            "Use 'selector' with a CSS expression on HTML responses to populate 'selected_text'; non-HTML responses reject selector inspection.",
+            "Inspect 'access_state' and 'partial': transport success does not prove the requested content was read.",
+            "For JS-gated or interactive authenticated pages, use a real browser independently; this endpoint never runs scripts or manages browser sessions.",
+            "Private, loopback and Tailnet targets are refused before any request; never put credentials in 'url'.",
+        ],
+    ),
+    "crawl": _guidance(
+        summary=(
+            "Bounded, robots-aware, paced, same-host static HTML crawling over the same "
+            "DNS-resolved SSRF guard as /fetch."
+        ),
+        when_to_use=(
+            "Explore linked static pages from one public seed when you need site "
+            "structure or a small set of related documents in one pass."
+        ),
+        limitations=(
+            "Static same-host links only: no JavaScript rendering, no cross-host "
+            "following and no click/scroll/SPA loading. robots.txt is checked by "
+            "default, and max_pages/depth cap attempted URLs rather than guaranteeing "
+            "successful pages. The SSRF guard revalidates the seed, robots request and "
+            "every discovered link, blocking private/loopback/Tailnet and other "
+            "non-global addresses; authenticated GET can still have side effects."
+        ),
+        speed_hint=(
+            "Seconds to tens of seconds depending on max_pages, depth, pacing and "
+            "robots checks."
+        ),
+        tips=[
+            "Start with max_pages=5 and depth=1, then raise budgets gradually within the site's robots policy and rate limits.",
+            "Use /fetch for a single known URL and a real browser for JS-gated or click-driven navigation.",
+            "Review 'errors', 'partial' and robots exclusions in the crawl manifest; a shortened frontier is an explicit boundary, not a silent failure.",
+        ],
+    ),
+    "audio": _guidance(
+        summary=(
+            "Free Shazam fingerprinting via SongRec + FFmpeg on an uploaded original "
+            "audio/video excerpt; no paid melody API, speech transcription or embeddings."
+        ),
+        when_to_use=(
+            "Identify a commercial recording from a clean excerpt with mode='recording', "
+            "or run a clearly qualified best-effort check with mode='hum'."
+        ),
+        limitations=(
+            "Requires both songrec and ffmpeg (see options.audio.songrec/ffmpeg). "
+            "'recording' matches SongRec's fingerprint catalog and is high accuracy on "
+            "clean original audio; 'hum' sends hummed audio to the same fingerprint "
+            "matcher and is best-effort only — no paid or reliable free melody "
+            "recognition/transcription service is configured. Hum responses are "
+            "explicitly partial and a non-match never proves the song is absent."
+        ),
+        speed_hint=(
+            "A few seconds after upload for FFmpeg excerpt conversion plus SongRec "
+            "lookup (60s/30s subprocess budgets), with a 50 MB upload cap."
+        ),
+        tips=[
+            "For mode='recording', upload an original audio/video excerpt of roughly 5-12s with minimal noise or talk-over; use 'offset' to skip intros and 'duration' of 5-12 (default 12).",
+            "Use mode='hum' only as a best-effort check on a clear hummed melody; never treat its match or non-match as conclusive.",
+            "Check options.audio defaults and tool availability before uploading; missing songrec or ffmpeg fails explicitly.",
+            "Inspect 'match', 'partial' and 'capability' in the response; this is fingerprint identification, not transcription or melody search.",
+        ],
+    ),
+    "map": _guidance(
+        summary=(
+            "Provider-native geospatial actions over public OSM APIs: Nominatim "
+            "geocoding ('search'), Overpass QL ('query') and BRouter routing ('route')."
+        ),
+        when_to_use=(
+            "Resolve place names to coordinates, query OSM tags/features in a bounded "
+            "area, or compute an ordered multi-vertex route without a Google Maps token."
+        ),
+        limitations=(
+            "Uses configured provider endpoints only, with no Google token, reviews, "
+            "live traffic or guaranteed opening_hours/accessibility; OSM data can be "
+            "sparse or stale. Nominatim is rate-limited (about 1 req/s) with no "
+            "persistent result cache, Overpass needs a bounded region/timeout, and "
+            "route distance/time/ascent are estimates, not road or safety guarantees."
+        ),
+        speed_hint=(
+            "Usually 1-5s for a geocode or short Overpass/route request, bounded by "
+            "the 30s default timeout; multiple route vertices add geocoding calls."
+        ),
+        tips=[
+            "Set action='search' with params={'query': 'place name', 'limit': 2} for OSM Nominatim geocoding ('q' alias accepted); extra params are forwarded to the geocoder.",
+            "Set action='query' with Overpass QL in params['query'] (or 'q') for OSM features/tags; 'overpass_ql' is not a recognized field.",
+            "Set action='route' with params={'vertices': [...]} (or 'points'): an ordered list of at least two place strings or [longitude, latitude] pairs, plus optional 'profile' and nested 'params'.",
+            "Check 'attribution' and 'web_resolved_vertices'; keep Overpass regions/time bounded and observe public API rate limits.",
+        ],
+        actions={
+            "search": _guidance(
+                summary="OSM Nominatim place/text geocoding returning candidate coordinates and address details.",
+                when_to_use="Turn a place name or address into coordinates before an Overpass query or route.",
+                limitations=(
+                    "Rate-limited public geocoder (about 1 req/s), no persistent result "
+                    "cache, no autocomplete/bulk harvesting; candidate coordinates and "
+                    "homonyms need inspection."
+                ),
+                speed_hint="Usually around 1-2s including shared geocoder pacing, bounded by the 30s timeout.",
+                tips=[
+                    "Put the place string in params['query'] (or 'q'); forward optional geocoder params such as 'limit', 'countrycodes' or 'addressdetails'.",
+                    "Inspect returned coordinates/attribution rather than assuming the first candidate is the intended place.",
+                ],
+            ),
+            "query": _guidance(
+                summary="Raw Overpass QL execution against OSM features, tags and geometry.",
+                when_to_use="Find tagged POIs or spatial relationships that address geocoding cannot answer.",
+                limitations=(
+                    "Requires valid bounded Overpass QL; unbounded queries can be "
+                    "rejected or time out on shared servers. Tags such as opening_hours "
+                    "may be absent or outdated, and no reviews/live traffic are provided."
+                ),
+                speed_hint="A few seconds for bounded queries; large regions can take tens of seconds or hit the 30s timeout.",
+                tips=[
+                    "Put Overpass QL in params['query'] (or 'q'); 'overpass_ql' is not recognized, and extra params go to Overpass.",
+                    "Include an explicit [timeout:...] and a tight bbox/around radius to respect shared-server limits.",
+                ],
+            ),
+            "route": _guidance(
+                summary="BRouter ordered-vertex routing with resolved coordinates and provider-native GeoJSON.",
+                when_to_use="Compute a path through an ordered list of two or more waypoints, optionally with place-name vertices.",
+                limitations=(
+                    "Requires at least two vertices; place names are geocoded through "
+                    "Nominatim (rate-limited) and can hit homonyms. Profile/options "
+                    "are provider-defined; estimates are not current road/safety guarantees."
+                ),
+                speed_hint="A few seconds for coordinate vertices; each named vertex adds a paced geocode call.",
+                tips=[
+                    "Supply vertices (or 'points') as an ordered list of place strings or [longitude, latitude] pairs; origin/destination belong in vertices.",
+                    "Set 'profile' (default is the configured route profile) and pass router options such as 'alternativeidx' or 'format' in nested 'params'.",
+                    "Inspect 'web_resolved_vertices' to verify every geocoded waypoint before trusting the path.",
+                ],
+            ),
+        },
+    ),
+    "archive": _guidance(
+        summary=(
+            "Wayback Machine closest-snapshot availability lookup for a public HTTP(S) "
+            "URL; no automatic page upload or archive crawl."
+        ),
+        when_to_use=(
+            "Check whether a historical snapshot exists for a public URL and obtain "
+            "its closest snapshot timestamp/URL."
+        ),
+        limitations=(
+            "A closest snapshot is not an exhaustive history, archive search or proof "
+            "of identical document bytes; recent, robots-excluded or never-archived "
+            "URLs may have no snapshot. The requested URL is disclosed to archive.org, "
+            "and the strict SSRF guard blocks private/loopback/Tailnet IPs and "
+            "credential-bearing URLs before any request."
+        ),
+        speed_hint="Usually 1-3s for a single Wayback availability API call, bounded by the request timeout.",
+        tips=[
+            "Pass the full public URL in 'url'; the exact string is sent to archive.org/wayback/available.",
+            "Treat archived_snapshots.closest as a proximity hint, then POST /fetch on the snapshot URL if you need its content.",
+            "Never submit confidential or credential-bearing URLs; private/loopback/Tailnet targets are refused before any request.",
+        ],
+    ),
+    "similar": _guidance(
+        summary=(
+            "Lexical alternatives discovery using a derived live search query; not "
+            "semantic or embeddings similarity."
+        ),
+        when_to_use=(
+            "Find candidate alternative sites or domains mentioned alongside a given "
+            "site/domain via ordinary live search."
+        ),
+        limitations=(
+            "Derives a quoted '<host> alternatives' query from 'query'; it does not "
+            "verify equivalent capabilities, compute semantic similarity or guarantee "
+            "exhaustive alternatives. Shares search's live no-cache behavior and "
+            "upstream provider limits."
+        ),
+        speed_hint="Similar to a single-page /search call (a few seconds), bounded by the search timeout.",
+        tips=[
+            "Pass a site or domain in 'query'; 'limit' caps returned results and 'engines' takes exact comma-separated engine names.",
+            "Treat hits as lexical candidates and verify them with POST /fetch; see options.similar.method and schema.similar.method_note.",
+            "For capability equivalence or document overlap, compare retrieved content explicitly instead of relying on this endpoint.",
+        ],
+    ),
+}
+
 AUDIO_FILE = File(...)
 AUDIO_OFFSET = Form(0)
 AUDIO_DURATION = Form(12)
@@ -277,7 +520,7 @@ def _live_engine_options():
 
 
 def _options_payload(engines):
-    return {
+    options = {
         "search": {
             "discovery": engines["discovery"],
             "detail": engines["detail"],
@@ -311,6 +554,9 @@ def _options_payload(engines):
         "archive": {"ssrf": SSRF_SUMMARY, "qualification": WAYBACK_QUALIFICATION},
         "similar": {"method": SIMILAR_METHOD},
     }
+    for section, data in options.items():
+        data["guidance"] = GUIDANCE[section]
+    return options
 
 
 def _schema_payload(engines):

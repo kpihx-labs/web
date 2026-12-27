@@ -222,7 +222,11 @@ health `mode`.
 categories, active engine count and a sample of active names, languages, time
 ranges, audio modes with explicit best-effort humming caveats and defaults,
 map action fields/aliases, and the SSRF summary) plus `schema` (exact accepted
-request fields and choices for every endpoint). `GET /engines` exposes the same
+request fields and choices for every endpoint). Every `options` section also
+carries a structured `guidance` object (`summary`, `when_to_use`, `limitations`,
+`speed_hint`, `tips`) describing when and how to use that capability, including
+per-action `guidance.actions` for `map` (`search` Nominatim, `query` Overpass QL,
+`route` BRouter). `GET /engines` exposes the same
 live engine catalogue with `engines_by_category` and degrades to HTTP 200 with
 `state: "degraded"` and generic fallback options when SearXNG `/config` is
 unreachable. Map `route` takes `vertices` (or `points`), not `origin`/
