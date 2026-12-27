@@ -94,10 +94,13 @@ likewise retain metadata and any other usable candidates.
 ## 2.4 native HTTP API amendment
 
 `web serve --host 127.0.0.1 --port 11441` exposes the unified endpoints at root
-paths for a gateway to mount under `/web/`. `/capabilities` is identical to the
-CLI capability payload; `/health` reports `full` only when SearXNG, SongRec and
-FFmpeg are available and `lite` otherwise. Search is always live without any
-result cache. User-supplied URLs on `/fetch`, `/crawl` and `/archive` are
+paths for a gateway to mount under `/web/`. `/capabilities` preserves the CLI
+capability payload and adds live `options` and exact request `schema` blocks;
+`/engines` exposes the live SearXNG category/engine catalogue and returns HTTP
+200 with `state: "degraded"` plus generic fallback options when `/config` is
+unavailable. `/health` reports `full` only when SearXNG, SongRec and FFmpeg are
+available and `lite` otherwise. Search is always live without any result cache.
+User-supplied URLs on `/fetch`, `/crawl` and `/archive` are
 DNS-resolved and guarded before any network call against non-HTTP(S) schemes,
 credentials and loopback/private/CGNAT/link-local/ULA/non-global addresses;
 redirects and crawl links reuse the same guard. This deployment adds no tokens,

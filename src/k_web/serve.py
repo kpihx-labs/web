@@ -8,6 +8,8 @@ import shutil
 import subprocess
 import tempfile
 from pathlib import Path
+from types import UnionType
+from typing import Union, get_args, get_origin
 from urllib.parse import urlencode, urlsplit
 
 import uvicorn
@@ -28,6 +30,71 @@ from .user_config import settings
 MAX_AUDIO_BYTES = 50_000_000
 WAYBACK_QUALIFICATION = "A closest snapshot is not an exhaustive history or proof of identical document bytes"
 MAP_ATTRIBUTION = "OpenStreetMap contributors / ODbL"
+SSRF_SUMMARY = (
+    "DNS-resolved egress guard before any request: HTTP(S) schemes only, no credentials, "
+    "no localhost/.local/.internal hostnames and no loopback, private, CGNAT, link-local, "
+    "ULA or other non-global IP answers; redirects and crawl links are revalidated. "
+    "Best-effort guard, not a DNS-rebinding sandbox; keep the loopback bind behind an "
+    "authenticated gateway."
+)
+
+FALLBACK_SEARCH_CATEGORIES = (
+    "general",
+    "images",
+    "news",
+    "science",
+    "it",
+    "files",
+    "videos",
+    "music",
+)
+SEARCH_LANGUAGES = ("auto", "en", "fr", "de", "es")
+SEARCH_TIME_RANGES = ("", "day", "week", "month", "year")
+TOP_ENGINES_LIMIT = 12
+ENGINES_PER_CATEGORY_LIMIT = 10
+
+AUDIO_MODES = {
+    "recording": (
+        "Fingerprint an original-recording excerpt; best-effort match against SongRec's "
+        "fingerprint catalog, requiring both songrec and ffmpeg."
+    ),
+    "hum": (
+        "Best-effort humming attempt using SongRec's fingerprint matcher, not a melody "
+        "recognizer or transcription service; matches are unreliable and partial."
+    ),
+}
+SIMILAR_METHOD = "Lexical alternatives discovery, not semantic similarity"
+MAP_ACTION_SCHEMAS = {
+    "search": {
+        "fields": ["query", "limit"],
+        "required": ["query"],
+        "aliases": {"query": ["q"]},
+        "notes": (
+            "query is a place/text string (q also accepted); limit and any extra params "
+            "are forwarded to the geocoder."
+        ),
+    },
+    "query": {
+        "fields": ["query"],
+        "required": ["query"],
+        "aliases": {"query": ["q"]},
+        "notes": (
+            "query carries the Overpass QL text (q also accepted); extra params are "
+            "forwarded to Overpass. 'overpass_ql' is not a recognized field."
+        ),
+    },
+    "route": {
+        "fields": ["vertices", "profile", "params"],
+        "required": ["vertices"],
+        "aliases": {"vertices": ["points"]},
+        "notes": (
+            "vertices is an ordered list of at least two place strings or "
+            "[longitude, latitude] pairs (points also accepted); origin/destination must "
+            "be supplied as vertices. profile defaults to the configured route profile; "
+            "nested params are merged into router query parameters."
+        ),
+    },
+}
 
 AUDIO_FILE = File(...)
 AUDIO_OFFSET = Form(0)
@@ -43,6 +110,8 @@ class SearchRequest(BaseModel):
     limit: int = 10
     lang: str | None = None
     engines: str | None = None
+    categories: str | None = None
+    time_range: str | None = None
 
 
 class FetchRequest(BaseModel):
@@ -99,6 +168,238 @@ async def _searxng_available() -> bool:
         return False
 
 
+async def _searxng_config():
+    """Read the live SearXNG /config catalogue, or None when degraded."""
+    try:
+        searcher = SurfaceSearcher()
+        searcher.attempts = 1
+        data = await searcher.request("/config", timeout=2.0)
+        return (
+            data
+            if isinstance(data, dict) and isinstance(data.get("engines"), list)
+            else None
+        )
+    except Exception:
+        # Capability discovery must never fail the API on a broken backend config.
+        return None
+
+
+def _annotation_name(annotation) -> str:
+    if annotation is type(None):
+        return "None"
+    origin = get_origin(annotation)
+    args = get_args(annotation)
+    if origin is UnionType or origin is Union:
+        return " | ".join(_annotation_name(arg) for arg in args)
+    name = getattr(origin or annotation, "__name__", str(origin or annotation))
+    return (
+        f"{name}[{', '.join(_annotation_name(arg) for arg in args)}]" if args else name
+    )
+
+
+def _field_specs(model):
+    specs = {}
+    for name, field in model.model_fields.items():
+        if field.is_required():
+            default = None
+        elif field.default_factory is not None:
+            default = field.default_factory()
+        else:
+            default = field.default
+        specs[name] = {
+            "type": _annotation_name(field.annotation),
+            "required": field.is_required(),
+            "default": default,
+        }
+    return specs
+
+
+def _engine_options(config):
+    """Derive search choices from /config, degrading to generic defaults."""
+    if config is None:
+        return {
+            "discovery": "fallback",
+            "detail": "SearXNG /config unavailable; serving generic fallback options",
+            "categories": list(FALLBACK_SEARCH_CATEGORIES),
+            "languages": list(SEARCH_LANGUAGES),
+            "time_ranges": list(SEARCH_TIME_RANGES),
+            "active_engines_count": 0,
+            "total_engines_count": 0,
+            "top_engines": [],
+            "active_engines": [],
+            "engines_by_category": {},
+        }
+    catalog = [row for row in config["engines"] if isinstance(row, dict)]
+    active = [
+        row
+        for row in catalog
+        if isinstance(row.get("name"), str)
+        and row["name"]
+        and row.get("enabled", not row.get("disabled", False))
+    ]
+    active_names = sorted({row["name"] for row in active})
+    categories = sorted(
+        {
+            str(category)
+            for row in active
+            for category in (row.get("categories") or [])
+            if isinstance(category, str) and category
+        }
+    )
+    if not categories:
+        categories = sorted(
+            str(category)
+            for category in (config.get("categories") or [])
+            if isinstance(category, str) and category
+        ) or list(FALLBACK_SEARCH_CATEGORIES)
+    by_category = {
+        category: sorted(
+            {row["name"] for row in active if category in (row.get("categories") or [])}
+        )[:ENGINES_PER_CATEGORY_LIMIT]
+        for category in categories
+    }
+    return {
+        "discovery": "live",
+        "detail": None,
+        "categories": categories,
+        "languages": list(SEARCH_LANGUAGES),
+        "time_ranges": list(SEARCH_TIME_RANGES),
+        "active_engines_count": len(active_names),
+        "total_engines_count": len(catalog),
+        "top_engines": active_names[:TOP_ENGINES_LIMIT],
+        "active_engines": active_names,
+        "engines_by_category": by_category,
+    }
+
+
+def _live_engine_options():
+    return _engine_options(asyncio.run(_searxng_config()))
+
+
+def _options_payload(engines):
+    return {
+        "search": {
+            "discovery": engines["discovery"],
+            "detail": engines["detail"],
+            "categories": engines["categories"],
+            "active_engines_count": engines["active_engines_count"],
+            "total_engines_count": engines["total_engines_count"],
+            "top_engines": engines["top_engines"],
+            "top_engines_note": (
+                "Alphabetical sample of active engines, not a usage ranking"
+            ),
+            "languages": engines["languages"],
+            "language_aliases": {"auto": "all"},
+            "time_ranges": engines["time_ranges"],
+        },
+        "audio": {
+            "modes": [
+                {"value": mode, "description": description}
+                for mode, description in AUDIO_MODES.items()
+            ],
+            "songrec": bool(shutil.which("songrec")),
+            "ffmpeg": bool(shutil.which("ffmpeg")),
+            "defaults": {
+                "offset": AUDIO_OFFSET.default,
+                "duration": AUDIO_DURATION.default,
+            },
+            "max_upload_bytes": MAX_AUDIO_BYTES,
+        },
+        "map": {"actions": MAP_ACTION_SCHEMAS, "attribution": MAP_ATTRIBUTION},
+        "fetch": {"ssrf": SSRF_SUMMARY},
+        "crawl": {"ssrf": SSRF_SUMMARY},
+        "archive": {"ssrf": SSRF_SUMMARY, "qualification": WAYBACK_QUALIFICATION},
+        "similar": {"method": SIMILAR_METHOD},
+    }
+
+
+def _schema_payload(engines):
+    return {
+        "search": {
+            "method": "POST",
+            "path": "/search",
+            "body": "json",
+            "fields": _field_specs(SearchRequest),
+            "choices": {
+                "categories": engines["categories"],
+                "lang": engines["languages"],
+                "time_range": engines["time_ranges"],
+            },
+            "constraints": {
+                "pages": "positive integer",
+                "limit": "nonnegative integer",
+                "lang": "language code or null; 'auto' maps to backend 'all'",
+                "engines": "comma-separated engine names or null; unknown engines fail",
+                "categories": "category name or null",
+                "time_range": "one of '', day, week, month, year or null",
+            },
+        },
+        "fetch": {
+            "method": "POST",
+            "path": "/fetch",
+            "body": "json",
+            "fields": _field_specs(FetchRequest),
+            "ssrf": SSRF_SUMMARY,
+        },
+        "crawl": {
+            "method": "POST",
+            "path": "/crawl",
+            "body": "json",
+            "fields": _field_specs(CrawlRequest),
+            "ssrf": SSRF_SUMMARY,
+        },
+        "audio": {
+            "method": "POST",
+            "path": "/audio",
+            "body": "multipart/form-data",
+            "fields": {
+                "file": {"type": "UploadFile", "required": True},
+                "offset": {
+                    "type": "float",
+                    "required": False,
+                    "default": AUDIO_OFFSET.default,
+                    "constraint": "finite and nonnegative",
+                },
+                "duration": {
+                    "type": "float",
+                    "required": False,
+                    "default": AUDIO_DURATION.default,
+                    "constraint": "finite and positive",
+                },
+                "mode": {
+                    "type": "str",
+                    "required": False,
+                    "default": AUDIO_MODE.default,
+                    "choices": list(AUDIO_MODES),
+                },
+            },
+            "max_upload_bytes": MAX_AUDIO_BYTES,
+        },
+        "map": {
+            "method": "POST",
+            "path": "/map",
+            "body": "json",
+            "fields": _field_specs(MapRequest),
+            "actions": MAP_ACTION_SCHEMAS,
+        },
+        "archive": {
+            "method": "POST",
+            "path": "/archive",
+            "body": "json",
+            "fields": _field_specs(UrlRequest),
+            "ssrf": SSRF_SUMMARY,
+            "qualification": WAYBACK_QUALIFICATION,
+        },
+        "similar": {
+            "method": "POST",
+            "path": "/similar",
+            "body": "json",
+            "fields": _field_specs(SimilarRequest),
+            "method_note": SIMILAR_METHOD,
+        },
+    }
+
+
 @app.get("/health")
 def health():
     searxng = asyncio.run(_searxng_available())
@@ -115,7 +416,22 @@ def health():
 
 @app.get("/capabilities")
 def capabilities():
-    return capabilities_payload()
+    engines = _live_engine_options()
+    return {
+        **capabilities_payload(),
+        "options": _options_payload(engines),
+        "schema": _schema_payload(engines),
+    }
+
+
+@app.get("/engines")
+def engines():
+    """Live SearXNG engine/category catalogue; degrades gracefully when offline."""
+    data = _live_engine_options()
+    return {
+        "state": "live" if data["discovery"] == "live" else "degraded",
+        **data,
+    }
 
 
 @app.post("/search")
@@ -124,6 +440,8 @@ def search(request: SearchRequest):
         raise HTTPException(
             status_code=400, detail="pages must be positive and limit nonnegative"
         )
+    if request.time_range and request.time_range not in SEARCH_TIME_RANGES:
+        raise HTTPException(status_code=400, detail="time_range is not supported")
     try:
         return asyncio.run(
             search_web(
@@ -132,6 +450,10 @@ def search(request: SearchRequest):
                 limit=request.limit,
                 language=request.lang or "all",
                 engines=request.engines,
+                categories=request.categories,
+                params={"time_range": request.time_range}
+                if request.time_range
+                else None,
                 persist=False,
             )
         )

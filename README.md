@@ -189,8 +189,9 @@ backend at `/web/` without rewriting paths:
 | Method / path | Request body | Response |
 | --- | --- | --- |
 | `GET /health` | — | `{status: "ok", mode: "full"\|"lite", searxng: bool, songrec: bool, ffmpeg: bool}` |
-| `GET /capabilities` | — | Same structured capability report as `web capabilities -f json` |
-| `POST /search` | `{query, pages=1, limit=10, lang=null, engines=null}` | Live SearXNG collection JSON; no search cache |
+| `GET /capabilities` | — | CLI capability report plus live `options` and exact request `schema` for every endpoint |
+| `GET /engines` | — | Live SearXNG categories, active engine count/names and search choices (`state: "live"\|"degraded"`) |
+| `POST /search` | `{query, pages=1, limit=10, lang=null, engines=null, categories=null, time_range=null}` | Live SearXNG collection JSON; no search cache |
 | `POST /fetch` | `{url, selector=null}` | Single retrieval record, optional CSS `selected_text` |
 | `POST /crawl` | `{url, max_pages=5, depth=1}` | Bounded, robots-aware, same-host crawl manifest |
 | `POST /audio` | multipart `file` + form `offset=0`, `duration=12`, `mode="recording"\|"hum"` | `{title, artist, album, cover, match, raw, provider, mode, partial, capability}` |
@@ -216,6 +217,16 @@ explicit error until SongRec/FFmpeg are installed. `GET /capabilities` reports
 each native tool (`songrec`, `ffmpeg`, `pdftoppm`, `tesseract`, `fc-match`);
 `tesseract` and `pdftoppm` are optional for scanned-PDF OCR and do not affect the
 health `mode`.
+
+**Dynamic UI discovery:** `GET /capabilities` adds `options` (live SearXNG
+categories, active engine count and a sample of active names, languages, time
+ranges, audio modes with explicit best-effort humming caveats and defaults,
+map action fields/aliases, and the SSRF summary) plus `schema` (exact accepted
+request fields and choices for every endpoint). `GET /engines` exposes the same
+live engine catalogue with `engines_by_category` and degrades to HTTP 200 with
+`state: "degraded"` and generic fallback options when SearXNG `/config` is
+unreachable. Map `route` takes `vertices` (or `points`), not `origin`/
+`destination`; map `query` takes Overpass QL in `query` (or `q`).
 
 Example systemd user unit (`~/.config/systemd/user/web-serve.service`):
 

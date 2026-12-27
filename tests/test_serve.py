@@ -172,8 +172,138 @@ def test_health_full_and_lite_modes(client, monkeypatch):
     assert body["mode"] == "lite" and body["searxng"] is False
 
 
-def test_capabilities_match_cli_payload(client):
-    assert client.get("/capabilities").json() == capabilities_payload()
+def test_capabilities_match_cli_payload(client, monkeypatch):
+    async def offline():
+        return None
+
+    monkeypatch.setattr(serve, "_searxng_config", offline)
+    body = client.get("/capabilities").json()
+    base = capabilities_payload()
+    assert all(body[key] == value for key, value in base.items())
+    assert body["options"]["search"]["discovery"] == "fallback"
+    assert set(serve.FALLBACK_SEARCH_CATEGORIES).issubset(
+        body["options"]["search"]["categories"]
+    )
+
+
+def test_capabilities_discover_live_options_and_exact_schema(client, monkeypatch):
+    async def live_config():
+        return {
+            "engines": [
+                {"name": "bing", "enabled": True, "categories": ["general", "news"]},
+                {"name": "duckduckgo", "enabled": True, "categories": ["general"]},
+                {"name": "disabled-engine", "enabled": False, "categories": ["music"]},
+            ],
+            "categories": [
+                "general",
+                "images",
+                "news",
+                "science",
+                "it",
+                "files",
+                "videos",
+                "music",
+            ],
+        }
+
+    monkeypatch.setattr(serve, "_searxng_config", live_config)
+    monkeypatch.setattr(
+        serve.shutil,
+        "which",
+        lambda name: f"/usr/bin/{name}" if name in {"songrec", "ffmpeg"} else None,
+    )
+    body = client.get("/capabilities").json()
+    search = body["options"]["search"]
+    assert search["discovery"] == "live" and search["detail"] is None
+    assert search["categories"] == ["general", "news"]
+    assert search["active_engines_count"] == 2
+    assert search["total_engines_count"] == 3
+    assert search["top_engines"] == ["bing", "duckduckgo"]
+    assert search["languages"] == ["auto", "en", "fr", "de", "es"]
+    assert search["time_ranges"] == ["", "day", "week", "month", "year"]
+
+    audio = body["options"]["audio"]
+    assert [mode["value"] for mode in audio["modes"]] == ["recording", "hum"]
+    assert "best-effort" in audio["modes"][1]["description"].lower()
+    assert audio["songrec"] is True and audio["ffmpeg"] is True
+    assert audio["defaults"] == {"offset": 0, "duration": 12}
+
+    actions = body["options"]["map"]["actions"]
+    assert set(actions) == {"search", "query", "route"}
+    assert actions["search"]["fields"] == ["query", "limit"]
+    assert actions["query"]["fields"] == ["query"]
+    assert actions["route"]["fields"] == ["vertices", "profile", "params"]
+    assert actions["search"]["aliases"]["query"] == ["q"]
+    assert actions["query"]["aliases"]["query"] == ["q"]
+    assert actions["route"]["aliases"]["vertices"] == ["points"]
+
+    for name in ("fetch", "crawl", "archive"):
+        assert "DNS" in body["options"][name]["ssrf"]
+    assert body["options"]["similar"]["method"] == serve.SIMILAR_METHOD
+
+    schema = body["schema"]
+    assert set(schema) == {
+        "search",
+        "fetch",
+        "crawl",
+        "audio",
+        "map",
+        "archive",
+        "similar",
+    }
+    assert set(schema["search"]["fields"]) == set(serve.SearchRequest.model_fields)
+    assert set(schema["fetch"]["fields"]) == {"url", "selector"}
+    assert set(schema["crawl"]["fields"]) == {"url", "max_pages", "depth"}
+    assert set(schema["archive"]["fields"]) == {"url"}
+    assert set(schema["similar"]["fields"]) == {"query", "limit", "engines"}
+    assert set(schema["audio"]["fields"]) == {"file", "offset", "duration", "mode"}
+    assert set(schema["map"]["fields"]) == {"action", "params"}
+    assert schema["map"]["actions"] == actions
+    assert schema["search"]["choices"]["categories"] == search["categories"]
+    assert schema["search"]["choices"]["time_range"] == search["time_ranges"]
+
+    engines = client.get("/engines").json()
+    assert engines["state"] == "live"
+    assert engines["active_engines_count"] == 2
+    assert engines["top_engines"] == ["bing", "duckduckgo"]
+    assert engines["engines_by_category"]["news"] == ["bing"]
+
+
+def test_engines_degrades_gracefully_without_backend(client, monkeypatch):
+    async def offline():
+        return None
+
+    monkeypatch.setattr(serve, "_searxng_config", offline)
+    response = client.get("/engines")
+    assert response.status_code == 200
+    data = response.json()
+    assert data["state"] == "degraded"
+    assert data["discovery"] == "fallback"
+    assert data["active_engines_count"] == 0
+    assert set(serve.FALLBACK_SEARCH_CATEGORIES).issubset(data["categories"])
+
+
+def test_search_passes_discovered_categories_and_time_range(client, monkeypatch):
+    calls = []
+
+    async def fake_search(query, **kwargs):
+        calls.append((query, kwargs))
+        return {"results": [], "cache": {"state": "disabled"}}
+
+    monkeypatch.setattr(serve, "search_web", fake_search)
+    response = client.post(
+        "/search",
+        json={"query": "fixture", "categories": "news", "time_range": "week"},
+    )
+    assert response.status_code == 200
+    assert calls[0][1]["categories"] == "news"
+    assert calls[0][1]["params"] == {"time_range": "week"}
+    assert (
+        client.post(
+            "/search", json={"query": "fixture", "time_range": "century"}
+        ).status_code
+        == 400
+    )
 
 
 def test_search_is_always_live_without_result_cache(client, monkeypatch, tmp_path):
