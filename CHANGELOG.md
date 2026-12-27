@@ -1,5 +1,23 @@
 # Changelog: web (formerly xsearch)
 
+## [2.4.0] - 2026-12-27
+- Add native `web serve --host 127.0.0.1 --port 11441` HTTP API powered by
+  FastAPI/Uvicorn (with python-multipart), exposing root endpoints for mounting
+  at `/web/` by an authorized gateway: GET `/health` and `/capabilities`, POST
+  `/search`, `/fetch`, `/crawl`, `/audio`, `/map`, `/archive` and `/similar`.
+- Enforce strict DNS-resolved SSRF protection before any network request on
+  `/fetch`, `/crawl` and `/archive` (and on every redirect/crawl hop): only
+  credential-free HTTP(S) with globally routable answers; loopback, RFC1918,
+  CGNAT/Tailnet `100.64.0.0/10`, link-local, ULA and non-http schemes return
+  HTTP 403/400.
+- Search remains strictly live with no persistent search cache; audio reuses the
+  SongRec/FFmpeg pipeline and returns structured `title/artist/album/cover/match/raw`;
+  `/capabilities` shares the exact CLI payload.
+- Document full vs lite health mode (SearXNG + SongRec + FFmpeg ready) and
+  optional `pdftoppm`/`tesseract` OCR, plus systemd user service and Tailscale
+  Serve setup. Add 60 API/SSRF regression tests and uv dev dependencies
+  (pytest, pytest-timeout, httpx).
+
 ## [2.3.0] - 2026-10-25
 - Operator privacy directive: remove persistent search and geocoding result caches
   entirely; no TTL/config flag can re-enable disk results. Search is always live,

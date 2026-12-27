@@ -48,7 +48,7 @@ in help_text.py, with explicit references at each Typer declaration.
 ## Search precision, budgets and provenance
 
 ```sh
-web search '"Lado Saha" site:lig-membres.imag.fr -annuaire' -e 'google cse' -P 2 -n 30
+web search '"example author" site:example.org -annuaire' -e 'google cse' -P 2 -n 30
 web search '("memory scheduling" OR "unified memory") filetype:pdf after:2023' -P 3 -n 0 -f json
 web search @query.txt -X '{"time_range":"year"}' -c science -l en -m 1
 web search 'python logo' -c images -f json
@@ -98,7 +98,7 @@ is healthy. Provider refusal does not recommend restarting Docker/VPN. Search
 reads index snippets; use fetch separately to inspect actual page content.
 
 ```sh
-web search 'KAMDEM Ivann' -n 30 -p 5
+web search '"example author" site:example.org' -n 30 -p 5
 web show /tmp/web-results/SEARCH_SNAPSHOT.json -f table
 web show /tmp/web-results/SEARCH_SNAPSHOT.json -f json
 ```
@@ -180,6 +180,64 @@ qualified best-effort fingerprint attempt and returns partial status: SongRec is
 not a melody recognizer and reliable free humming is not established. ACRCloud,
 paid API logic and credential loading are removed. No transcription is performed.
 
+## Native HTTP API (`web serve`)
+
+`web serve --host 127.0.0.1 --port 11441` starts a local FastAPI/Uvicorn server
+with every unified endpoint at the root, so an authorized gateway can mount the
+backend at `/web/` without rewriting paths:
+
+| Method / path | Request body | Response |
+| --- | --- | --- |
+| `GET /health` | — | `{status: "ok", mode: "full"\|"lite", searxng: bool, songrec: bool, ffmpeg: bool}` |
+| `GET /capabilities` | — | Same structured capability report as `web capabilities -f json` |
+| `POST /search` | `{query, pages=1, limit=10, lang=null, engines=null}` | Live SearXNG collection JSON; no search cache |
+| `POST /fetch` | `{url, selector=null}` | Single retrieval record, optional CSS `selected_text` |
+| `POST /crawl` | `{url, max_pages=5, depth=1}` | Bounded, robots-aware, same-host crawl manifest |
+| `POST /audio` | multipart `file` + form `offset=0`, `duration=12`, `mode="recording"\|"hum"` | `{title, artist, album, cover, match, raw, provider, mode, partial, capability}` |
+| `POST /map` | `{action: "search"\|"query"\|"route", params: {...}}` | OSM/Overpass/BRouter JSON with attribution |
+| `POST /archive` | `{url}` | Wayback closest-snapshot availability JSON |
+| `POST /similar` | `{query, limit=10, engines=null}` | Lexical alternatives search JSON |
+
+**SSRF protection:** `/fetch`, `/crawl` and `/archive` resolve DNS for the target
+host and refuse non-HTTP(S) schemes, credentials, local/internal hostnames and
+any answer in loopback (`127.0.0.0/8`, `::1`), RFC1918, CGNAT/Tailnet
+(`100.64.0.0/10`), link-local (`169.254.0.0/16`, `fe80::/10`), ULA (`fc00::/7`)
+or other non-global ranges **before opening a network request**, returning HTTP
+403 (400 for malformed URLs or failed DNS). Redirects and crawl links reuse the
+same `GuardedSession` check on every hop. This is an egress guard, not a hardened
+defense against hostile DNS rebinding; keep the default loopback bind behind an
+authenticated gateway.
+
+**Full vs lite mode:** `/health` probes the configured SearXNG backend and checks
+`shutil.which` for `songrec` and `ffmpeg`. `mode` is `full` when all three are
+available, otherwise `lite`: the API still starts and serves endpoints whose
+dependencies exist (search, map, archive, Wayback), while `/audio` returns an
+explicit error until SongRec/FFmpeg are installed. `GET /capabilities` reports
+each native tool (`songrec`, `ffmpeg`, `pdftoppm`, `tesseract`, `fc-match`);
+`tesseract` and `pdftoppm` are optional for scanned-PDF OCR and do not affect the
+health `mode`.
+
+Example systemd user unit (`~/.config/systemd/user/web-serve.service`):
+
+```ini
+[Unit]
+Description=web native HTTP API
+After=network.target
+
+[Service]
+ExecStart=%h/.local/bin/web serve --host 127.0.0.1 --port 11441
+Restart=on-failure
+
+[Install]
+WantedBy=default.target
+```
+
+Enable with `systemctl --user daemon-reload && systemctl --user enable --now web-serve`.
+To expose it through Tailscale Serve, use
+`tailscale serve --bg --https=11441 http://127.0.0.1:11441`. Authentication and
+access control stay on the gateway: this API adds no bearer tokens, wildcard CORS
+or browser shell.
+
 ## Hidden networks and limits
 
 Tor fetch uses SOCKS5h (managed optional profile: 127.0.0.1:19050; override
@@ -216,21 +274,31 @@ Local SearXNG prefers its owner-only
 Unix socket to avoid host VPN TCP routing; remote endpoints remain explicit.
 
 Python libraries are resolved with bare uv add and uv.lock, never pip or manual
-dependency arrays. System dependencies are deliberately separate/shared:
+dependency arrays. FastAPI, Uvicorn and python-multipart are managed by uv for
+`web serve`; pytest, pytest-timeout and httpx live in the uv dev dependency
+group. System dependencies are deliberately separate/shared:
 
 | Feature | Native dependency / installation guidance |
 | --- | --- |
-| Audio | ffmpeg; SongRec via Cargo: cargo install songrec --no-default-features --features ffmpeg |
+| Search backend (`full` mode) | Reachable SearXNG (sibling `searxng` stack via `make backend-up`, or `searxng_url`/Unix socket in `web/config.py`); probed by `/health` |
+| Audio (`full` mode) | ffmpeg; SongRec via Cargo: cargo install songrec --no-default-features --features ffmpeg |
 | SongRec source build | Rust/Cargo, pkg-config, Clang/libclang, libsoup-3.0-dev, ALSA/PipeWire development headers as required upstream |
-| PDF OCR | poppler-utils (pdftoppm), tesseract-ocr and desired language data |
+| PDF OCR (optional) | poppler-utils (pdftoppm), tesseract-ocr and desired language data; does not change `full`/`lite` health mode |
 | Unicode PDF report | fontconfig (fc-match), fonts-dejavu-core; fpdf2 is managed by uv |
 | Backend | Docker Engine and Compose plugin; sibling searxng repository documents images/ports/volumes |
 | Tor/I2P | Your own reachable Tor SOCKS5h/I2P HTTP proxy; never silently started |
 
+`web serve` reports `lite` when SearXNG, SongRec or FFmpeg is unavailable and
+`full` when all three are ready. Install the missing native tools or start the
+SearXNG backend, then restart the user service; `make deps` lists installed
+capabilities.
+
 Use upstream package instructions for your OS; dependency install commands evolve.
 `make deps` reports installed native capabilities and guidance rather than a rigid
 root installer. Cold builds need network or cached packages/images. Docker logs
-are bounded by the backend; web has no background daemon or persistent log file.
+are bounded by the backend; CLI commands have no background daemon, and the
+optional `web serve` service logs to the user journal rather than a persistent
+file.
 JSON evidence is not silently rotated/deleted; /tmp is volatile. Explicit
 download/report destinations are user evidence and not automatically purged.
 

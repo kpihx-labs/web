@@ -62,6 +62,8 @@ OPTIONS = {
     "body": "JSON request body or @file for a documented API. Example: -b @request.json. It is not Overpass form encoding: use map query for Overpass QL. Keep private values out of history and review returned content before sharing.",
     "show_format": "Re-render the original saved envelope as table or json ONLY. Example: -f json to inspect all metadata. No fresh timestamp, index request, cache refresh or re-ranking is introduced.",
     "archive_params": 'Wayback availability API parameters as JSON or @file. Example: -P \'{"timestamp":"20240101"}\'. Closest capture only, not a full CDX history or proof of byte-identical content.',
+    "serve_host": "Bind address for the native HTTP API; default 127.0.0.1 loopback only. Example: --host 127.0.0.1 behind your authorized local reverse proxy or Tailscale Serve.",
+    "serve_port": "TCP port for the native HTTP API; default 11441. Example: --port 11441 to match your gateway's /web upstream mount.",
 }
 
 ARGUMENTS = {
@@ -99,7 +101,7 @@ COMMANDS = {
     "search": (
         "Collect live indexed candidates with explicit target/page-request budgets. Sources retain all contributors; numeric scores/term coverage do not confirm identity. No search results are read/written in persistent cache, even on provider failure. Automatic evidence stays under /tmp by default (-N disables it); web show replays a chosen result without network. CAPTCHA/rate limits are not Docker failures.",
         [
-            'web search \'"KAMDEM Ivann" OR "Ivann Kamdem" site:github.com\' -n 30 -p 5',
+            'web search \'"example author" OR "sample author" site:example.org\' -n 30 -p 5',
             "web search '\"memory scheduling\" filetype:pdf after:2023 -slides' -e 'google cse' -p 3 -f json",
             "web search privacy -z surface,onion -e bing,ahmia -n 20 -p 4 -R /tmp/privacy-sources.html",
         ],
@@ -238,6 +240,14 @@ COMMANDS = {
             "web archive https://www.python.org/",
             'web archive https://www.openstreetmap.org/ -P \'{"timestamp":"20200101"}\'',
             "web archive https://public.example/report.pdf -P @archive-params.json -f table",
+        ],
+    ),
+    "serve": (
+        "Serve the unified web capabilities over a local FastAPI/Uvicorn HTTP API at root paths (/health, /capabilities, /search, /fetch, /crawl, /audio, /map, /archive, /similar) for mounting under /web/ by an authorized gateway. Search is always live with no result cache; fetch/crawl enforce strict DNS-resolved SSRF blocking before any request. Only http(s) public targets are accepted; no auth, CORS wildcard or shell is added.",
+        [
+            "web serve --host 127.0.0.1 --port 11441",
+            "web serve -H 127.0.0.1 -P 11441",
+            "web serve --host 127.0.0.1 --port 11442",
         ],
     ),
 }

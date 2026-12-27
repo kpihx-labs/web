@@ -2,13 +2,31 @@
 
 import asyncio
 import json
+import shutil
 
 import typer
 from rich.console import Console
 from rich.table import Table
 
+from . import __version__
 from .backend import BackendError, SurfaceSearcher
 from .user_config import settings
+
+
+def capabilities_payload():
+    """Shared capability report for the CLI and the native HTTP API."""
+    return {
+        "version": __version__,
+        "native": {
+            tool: bool(shutil.which(tool))
+            for tool in ("songrec", "ffmpeg", "pdftoppm", "tesseract", "fc-match")
+        },
+        "js_rendering": False,
+        "i2p_search": False,
+        "i2p_fetch": "Requires configured HTTP proxy",
+        "humming": "SongRec best-effort only; no free reliable melody API configured",
+        "semantic_similarity": False,
+    }
 
 
 async def diagnose(

@@ -90,3 +90,16 @@ lexical overlap, no significant lexical overlap or inaccessible; only the first
 two enter matching_candidates, neither being a plagiarism verdict. Empty text
 cannot yield a lexical similarity score. Optional image text-discovery failures
 likewise retain metadata and any other usable candidates.
+
+## 2.4 native HTTP API amendment
+
+`web serve --host 127.0.0.1 --port 11441` exposes the unified endpoints at root
+paths for a gateway to mount under `/web/`. `/capabilities` is identical to the
+CLI capability payload; `/health` reports `full` only when SearXNG, SongRec and
+FFmpeg are available and `lite` otherwise. Search is always live without any
+result cache. User-supplied URLs on `/fetch`, `/crawl` and `/archive` are
+DNS-resolved and guarded before any network call against non-HTTP(S) schemes,
+credentials and loopback/private/CGNAT/link-local/ULA/non-global addresses;
+redirects and crawl links reuse the same guard. This deployment adds no tokens,
+wildcard CORS or DNS-rebinding socket pinning: keep the loopback bind behind an
+authenticated gateway.

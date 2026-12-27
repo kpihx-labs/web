@@ -1,6 +1,6 @@
 [project]
 name = "kpihx-web"
-version = "2.3.0"
+version = "2.4.0"
 description = "Private CLI for metasearch, verified retrieval, bounded crawling and media investigation"
 readme = "README.md"
 license = {text = "MIT"}
@@ -8,6 +8,7 @@ requires-python = ">=3.12"
 dependencies = [
     "beautifulsoup4",
     "defusedxml>=0.7.1",
+    "fastapi>=0.168.5",
     "fpdf2>=2.8.9",
     "httpx[socks]",
     "lxml",
@@ -16,10 +17,12 @@ dependencies = [
     "pillow",
     "pypdf",
     "python-docx",
+    "python-multipart>=0.0.37",
     "regex>=2026.9.29",
     "requests[socks]",
     "rich",
     "typer",
+    "uvicorn>=0.58.0",
 ]
 classifiers = [
     "Programming Language :: Python :: 3",
@@ -56,6 +59,8 @@ select = ["E4", "E7", "E9", "F", "I", "B", "UP"]
 
 [dependency-groups]
 dev = [
+    "httpx>=0.28.1",
     "pytest>=9.1.1",
+    "pytest-timeout>=2.4.0",
     "reportlab>=5.1.0",
 ]

@@ -3,7 +3,6 @@
 import asyncio
 import json
 import os
-import shutil
 import socket
 import subprocess
 import tempfile
@@ -16,7 +15,7 @@ import typer
 from . import __version__
 from .audio import identify
 from .backend import BackendError, SurfaceSearcher
-from .diagnostics import diagnose
+from .diagnostics import capabilities_payload, diagnose
 from .documents import compare, extract
 from .help_text import ARGUMENTS as A
 from .help_text import OPTIONS as H
@@ -594,23 +593,20 @@ def doctor(
 
 @app.command(help=command("capabilities"))
 def capabilities(fmt: str = typer.Option("table", "--format", "-f", help=H["format"])):
-    execute(
-        "capabilities",
-        lambda: {
-            "version": __version__,
-            "native": {
-                tool: bool(shutil.which(tool))
-                for tool in ("songrec", "ffmpeg", "pdftoppm", "tesseract", "fc-match")
-            },
-            "js_rendering": False,
-            "i2p_search": False,
-            "i2p_fetch": "Requires configured HTTP proxy",
-            "humming": "SongRec best-effort only; no free reliable melody API configured",
-            "semantic_similarity": False,
-        },
-        fmt,
-        no_save=True,
-    )
+    execute("capabilities", capabilities_payload, fmt, no_save=True)
+
+
+@app.command(help=command("serve"))
+def serve(
+    host: str = typer.Option("127.0.0.1", "--host", "-H", help=H["serve_host"]),
+    port: int = typer.Option(11441, "--port", "-P", help=H["serve_port"]),
+):
+    """Serve the native local HTTP API for the unified web endpoints."""
+    from .serve import run as serve_api
+
+    if not 0 <= port <= 65535:
+        raise typer.BadParameter("port must be between 0 and 65535")
+    serve_api(host, port)
 
 
 @app.command(help=command("setup"))
