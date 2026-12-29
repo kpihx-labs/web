@@ -1,9 +1,10 @@
 [project]
 name = "kpihx-web"
-version = "2.4.0"
+version = "2.4.1"
 description = "Private CLI for metasearch, verified retrieval, bounded crawling and media investigation"
 readme = "README.md"
-license = {text = "MIT"}
+license = "BUSL-1.1"
+license-files = ["LICENSE"]
 requires-python = ">=3.12"
 dependencies = [
     "beautifulsoup4",
@@ -26,7 +27,6 @@ dependencies = [
 ]
 classifiers = [
     "Programming Language :: Python :: 3",
-    "License :: OSI Approved :: MIT License",
     "Operating System :: OS Independent",
 ]
 
