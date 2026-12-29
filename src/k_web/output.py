@@ -203,7 +203,7 @@ def emit(action, data, *, fmt="table", save_dir=None, no_save=False, report=None
         cache_root = Path(os.environ.get("XDG_CACHE_HOME", Path.home() / ".cache"))
         if directory.resolve().is_relative_to(cache_root.resolve()):
             raise WebError(
-                "Result JSON is forbidden under XDG_CACHE_HOME; use /tmp/web-results, another explicit evidence directory, or --no-save"
+                "Result JSON is forbidden under XDG_CACHE_HOME; use /var/tmp/kpihx-agents-scratch/web-results, another explicit evidence directory, or --no-save"
             )
         directory.mkdir(mode=0o700, parents=True, exist_ok=True)
         path = (

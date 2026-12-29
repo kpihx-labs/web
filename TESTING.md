@@ -41,7 +41,7 @@ Explicit save-dir or WEB_RESULTS_DIR overrides under XDG_CACHE_HOME are refused
 before creating any directory or result JSON file.
 Live public Python search returned two candidates with labelled partial MWMBL
 timeout coverage; Polytechnique geocoding succeeded. Both searches saved evidence
-only under /tmp/web-results; the two purged cache paths stayed absent afterward.
+only under /var/tmp/kpihx-agents-scratch/web-results; the two purged cache paths stayed absent afterward.
 
 `tests/live_backend_lifecycle.py`: a unique throwaway Docker project with a 32-byte
 fixture volume. No-confirm purge refused; confirmed purge created a private .bak,

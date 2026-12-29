@@ -7,7 +7,7 @@ is archived under references and is not the active contract.
 
 All result commands emit action, UTC timestamp, status and data. Formats: JSON,
 JSONL, CSV, Markdown and Rich terminal tables/previews. Autosaves are unique, owner-only
-JSON files under /tmp/web-results, overridable per command or disabled with -N.
+JSON files under /var/tmp/kpihx-agents-scratch/web-results, overridable per command or disabled with -N.
 Request credential fields are not added to logs/metadata. Retrieved content can
 itself contain sensitive data: review private exports before sharing them.
 Existing downloads/reports are

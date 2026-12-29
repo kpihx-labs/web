@@ -19,7 +19,9 @@ def config_dir():
 
 
 def results_dir():
-    return Path(os.environ.get("WEB_RESULTS_DIR", "/tmp/web-results"))
+    return Path(
+        os.environ.get("WEB_RESULTS_DIR", "/var/tmp/kpihx-agents-scratch/web-results")
+    )
 
 
 def initialize():

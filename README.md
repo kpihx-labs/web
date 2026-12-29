@@ -79,7 +79,7 @@ SafeSearch `-m 0/1/2` is requested upstream; off does not remove upstream censor
 Search and geocoding results are NEVER saved/read under the persistent cache
 directory. Search is live on every invocation, including failures; --fresh/-F is
 retained as a redundant compatibility flag. Old cache TTL settings cannot restore
-disk caching. Automatic evidence is separate: /tmp/web-results by default, with
+disk caching. Automatic evidence is separate: /var/tmp/kpihx-agents-scratch/web-results by default, with
 --save-dir override or --no-save to disable it. To compare table/JSON without
 another provider request, use web show on the SAME selected /tmp result file.
 Geocoding deduplicates only within a Maps instance in RAM. Cross-process pacing
@@ -99,8 +99,8 @@ reads index snippets; use fetch separately to inspect actual page content.
 
 ```sh
 web search '"example author" site:example.org' -n 30 -p 5
-web show /tmp/web-results/SEARCH_SNAPSHOT.json -f table
-web show /tmp/web-results/SEARCH_SNAPSHOT.json -f json
+web show /var/tmp/kpihx-agents-scratch/web-results/SEARCH_SNAPSHOT.json -f table
+web show /var/tmp/kpihx-agents-scratch/web-results/SEARCH_SNAPSHOT.json -f json
 ```
 `show` renders exactly the saved snapshot without any network request, allowing
 an honest table/JSON comparison. Different live requests may receive different
@@ -110,9 +110,9 @@ provider responses, even when their query text is identical.
 
 ```sh
 web fetch https://example.org -s 'article h2' -r 'privacy|research' -f json
-web fetch https://example.org/document.pdf -d /tmp/document.pdf
+web fetch https://example.org/document.pdf -d /var/tmp/document.pdf
 web fetch https://authorized.example/private -C /private/cookies.txt -H @/private/headers.json
-web crawl https://quotes.toscrape.com -D 3 -n 4 -d /tmp/quotes-pages
+web crawl https://quotes.toscrape.com -D 3 -n 4 -d /var/tmp/quotes-pages
 ```
 
 Fetch downloads once, records MIME/byte SHA256 and extracts links from those same
@@ -149,7 +149,7 @@ CAPTCHAs, paywalls, permissions or account login.
 ## Documents, images and audio
 
 ```sh
-web doc report.pdf --compare other.pdf --ocr --pages 10 --report /tmp/evidence.pdf
+web doc report.pdf --compare other.pdf --ocr --pages 10 --report /var/tmp/evidence.pdf
 web doc public-report.md --online --samples 3 --limit 5
 web image photo.jpg                       # local metadata only
 web image https://public.example/logo.png # remote input, still no reverse upload
@@ -328,7 +328,7 @@ uv tool install kpihx-web.
 
 All commands use an action/timestamp/status/data envelope. Formats: table, json,
 jsonl, csv, md; --report creates escaped offline HTML or a real PDF. Autosaves are
-unique 0600 JSON in /tmp/web-results; -S overrides and -N disables. Exit 2 is
+unique 0600 JSON in /var/tmp/kpihx-agents-scratch/web-results; -S overrides and -N disables. Exit 2 is
 failure, exit 3 is partial/access-wall coverage, exit 0 is completion. Inspect
 non_exhaustive, budgets and source errors before drawing conclusions. Source
 quality, identity attribution and correctness require human corroboration.

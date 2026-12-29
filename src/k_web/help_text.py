@@ -3,9 +3,9 @@
 OPTIONS = {
     "version": "Print the installed package version from Python metadata and exit; no network. Example: web --version.",
     "format": "Output view: table is a human preview; json is the complete envelope; jsonl is one envelope per line; csv is spreadsheet-safe; md is Markdown. Example: -f json | jq '.data'. Notices/errors stay on stderr.",
-    "save": 'Directory for private timestamped JSON evidence (not raw downloads). Default: /tmp/web-results or WEB_RESULTS_DIR; destinations under XDG_CACHE_HOME are refused. Example: -S "$HOME/Research/evidence". Existing evidence is retained.',
-    "no_save": "Disable automatic evidence JSON saves (normally /tmp/web-results). Search/geocoding NEVER persist results under the cache directory, with or without this flag. Example: -N for ephemeral inspection. Explicit --report/--download outputs are still written.",
-    "report": "Write a NEW standalone .html or real .pdf containing the full envelope. Example: -R /tmp/investigation.html or -R /tmp/investigation.pdf. Existing paths are refused; Unicode PDF needs fontconfig/DejaVu. No screenshot or plagiarism verdict is invented.",
+    "save": 'Directory for private timestamped JSON evidence (not raw downloads). Default: web-results under the kpihx-agents-scratch directory in /var/tmp, or WEB_RESULTS_DIR; destinations under XDG_CACHE_HOME are refused. Example: -S "$HOME/Research/evidence". Existing evidence is retained.',
+    "no_save": "Disable automatic evidence JSON saves (normally web-results under the kpihx-agents-scratch directory in /var/tmp). Search/geocoding NEVER persist results under the cache directory, with or without this flag. Example: -N for ephemeral inspection. Explicit --report/--download outputs are still written.",
+    "report": "Write a NEW standalone .html or real .pdf containing the full envelope. Example: -R /var/tmp/investigation.html or -R /var/tmp/investigation.pdf. Existing paths are refused; Unicode PDF needs fontconfig/DejaVu. No screenshot or plagiarism verdict is invented.",
     "engines": "Comma-separated exact engine names from 'web engines'; quote names containing spaces. Example: -e 'bing,google cse'. An explicit choice is not silently replaced by fallback engines; support for operators/pagination varies upstream.",
     "network": "Search backend(s), not a VPN region. Examples: -z surface, -z onion, -z surface,onion. Onion engines can be inferred from -e ahmia; enable their isolated worker with make backend-onion-up. Custom SearXNG-compatible backends go in search_backends settings.",
     "engine_network": "ONE configured backend whose catalogue to inspect. Examples: -z surface or -z onion. The optional onion worker must be running; catalogue entries do not prove current availability.",
@@ -27,15 +27,15 @@ OPTIONS = {
     "proxy": "Explicit HTTP/SOCKS proxy URL. Example: -p socks5h://127.0.0.1:19050 for managed Tor. Environment proxies are ignored; hidden-network routing never silently falls back to direct. I2P requires its own HTTP proxy/router.",
     "bytes": "Maximum response bytes; default response_max_bytes from config (10 MB). Example: -b 2000000. Oversized downloads fail rather than pretending to be complete; increase only for trusted, intentional large files.",
     "private": "Explicitly allow local/private destinations for YOUR services. Example: -a with http://127.0.0.1:8000. Default DNS checks reject them; these checks are not a hardened hostile-DNS sandbox.",
-    "download": "Save exact response bytes to a NEW path, independently of cleaned text and evidence JSON. Example: -d /tmp/paper.pdf. MIME/byte count/SHA256 are reported; no overwrite and no automatic execution of downloaded content.",
+    "download": "Save exact response bytes to a NEW path, independently of cleaned text and evidence JSON. Example: -d /var/tmp/paper.pdf. MIME/byte count/SHA256 are reported; no overwrite and no automatic execution of downloaded content.",
     "selector": "Inspect CSS-matching nodes in the same downloaded HTML. Example: -s 'article h2, main a[href]'. Returns selected text without another request; no JavaScript runs and selectors do not bypass access walls.",
     "fetch_regex": "Find regex spans in retrieved text and report offsets. Example: -r '(?i)unified memory|GPU'. This inspects the fetched body, not search snippets; regex_timeout applies.",
     "depth": "Maximum link depth from seed: 0=seed only, 1=direct links, 3=up to three edges. Example: -D 3 -n 12. Next links are prioritized but still obey depth/page/robots/scope limits.",
     "crawl_pages": "Maximum distinct document URLs attempted, not a promise of successful pages. Example: -n 25. robots.txt is a separate policy request; failures/exclusions and remaining frontier are recorded.",
     "delay": "Seconds between crawl page attempts; default 0.5. Example: -w 1.5. Respect site terms/limits; zero is for controlled fixtures, not a general permission to hammer public servers.",
     "robots": "Check and respect robots.txt by default. --no-robots explicitly disables this check after YOU review permission/policy. Example: --robots on a public documentation crawl. Neither setting bypasses authentication or site terms.",
-    "download_dir": "Directory for exact downloaded page/binary bytes, with URL-derived collision-resistant names. Example: -d /tmp/docs-crawl. Use a new directory for reruns; these explicit downloads are not deleted by app purge.",
-    "crawl_match": "Regex deciding which retrieved bodies to SAVE, not which links to traverse. Example: -r '(?i)privacy|scheduler' with -d /tmp/evidence. Keep the frontier broad while retaining only useful pages.",
+    "download_dir": "Directory for exact downloaded page/binary bytes, with URL-derived collision-resistant names. Example: -d /var/tmp/docs-crawl. Use a new directory for reruns; these explicit downloads are not deleted by app purge.",
+    "crawl_match": "Regex deciding which retrieved bodies to SAVE, not which links to traverse. Example: -r '(?i)privacy|scheduler' with -d /var/tmp/evidence. Keep the frontier broad while retaining only useful pages.",
     "exclude": "Regex excluding URLs from the crawl frontier before retrieval. Default guards common logout/delete/checkout GET paths. Example: -x '/calendar/|/logout'. An explicit empty string disables it after review; GET is not inherently side-effect-free.",
     "compare": "Repeat for local comparison documents. Example: -c draft.pdf -c published.docx. Extracts text and reports exact-byte equality/lexical spans; does not upload these files or declare plagiarism.",
     "ocr": "For image-only PDFs, rasterize selected pages then run local Tesseract. Example: -O -p 2. Requires pdftoppm/tesseract; no cloud transcription. Native parser/OCR failures are explicit.",
@@ -77,7 +77,7 @@ ARGUMENTS = {
     "overpass": "Complete Overpass QL string OR @query.overpass file. Example: '[out:json]; nwr(around:500,48.7128,2.2107) [amenity=drinking_water]; out center;'. Bound the region/time; no natural-language-to-QL guessing.",
     "vertices": 'Ordered JSON path OR @file: each vertex is a place name or [LONGITUDE,LATITUDE]. Example: \'["Palaiseau",[2.217,48.755],"Versailles"]\'. At least two vertices; returned resolved coordinates must be verified.',
     "endpoint": "Explicit HTTP(S) API endpoint. Example: https://nominatim.openstreetmap.org/reverse. Use map query for Overpass form requests; credentials in endpoint userinfo are refused.",
-    "snapshot": "A saved web JSON ENVELOPE, not a cookie file or old bare result list. Example: /tmp/web-results/search_....json. Replays exactly its candidates/provenance; never contacts providers.",
+    "snapshot": "A saved web JSON ENVELOPE, not a cookie file or old bare result list. Example: web-results/search_SNAPSHOT.json. Replays exactly its candidates/provenance; never contacts providers.",
     "archive_url": "Public resource URL to disclose to Wayback for a closest-snapshot lookup. Example: https://www.python.org/. No automatic document upload; do not send credential-bearing or confidential URLs.",
 }
 
@@ -86,8 +86,8 @@ COMMANDS = {
         "Discover indexed sources, inspect real content and retain qualified evidence. Search is not fetch, and a candidate is not a verified identity. JSON/CSV/Markdown are complete structured exports; terminal tables are previews with complete URLs. Exit 2=failure, 3=partial, 0=completed within the explicit budget.",
         [
             "web search '\"unified memory\" filetype:pdf -tutorial' -n 30 -p 5 -l en",
-            "web fetch https://example.com --selector 'p' --report /tmp/page.html",
-            "web doc public-report.pdf -c draft.docx --ocr -p 3 --report /tmp/comparison.pdf",
+            "web fetch https://example.com --selector 'p' --report /var/tmp/page.html",
+            "web doc public-report.pdf -c draft.docx --ocr -p 3 --report /var/tmp/comparison.pdf",
         ],
     ),
     "map": (
@@ -103,7 +103,7 @@ COMMANDS = {
         [
             'web search \'"example author" OR "sample author" site:example.org\' -n 30 -p 5',
             "web search '\"memory scheduling\" filetype:pdf after:2023 -slides' -e 'google cse' -p 3 -f json",
-            "web search privacy -z surface,onion -e bing,ahmia -n 20 -p 4 -R /tmp/privacy-sources.html",
+            "web search privacy -z surface,onion -e bing,ahmia -n 20 -p 4 -R /var/tmp/privacy-sources.html",
         ],
     ),
     "engines": (
@@ -117,23 +117,23 @@ COMMANDS = {
     "fetch": (
         "Download one resource once, classify its MIME/access state, extract static content/links and optionally inspect CSS/regex spans or preserve exact bytes. HTTP 200 login pages are not treated as verified source content. JavaScript is not executed; use browser-proxy independently for authorized browser work. Saved output can itself contain sensitive retrieved data.",
         [
-            "web fetch https://example.com -s 'p' -r '(?i)example|documentation' -R /tmp/inspection.html",
+            "web fetch https://example.com -s 'p' -r '(?i)example|documentation' -R /var/tmp/inspection.html",
             "web fetch https://authorized.example/private -C /private/cookies.txt -H @/private/headers.json -f json",
-            "web fetch https://public.example/paper.pdf -d /tmp/paper.pdf -b 20000000 -N",
+            "web fetch https://public.example/paper.pdf -d /var/tmp/paper.pdf -b 20000000 -N",
         ],
     ),
     "crawl": (
         "Explore same-host static links with depth/page budgets, robots policy and pacing. Next links are prioritized; scroll/click/SPA loaders are not executed. It shares fetch's scoped transport, so link extraction never silently uses another proxy or downloads the page twice. Authenticated GET can still have side effects: review exclusions and use a dedicated session.",
         [
-            "web crawl https://quotes.toscrape.com -D 3 -n 4 -w 1 -d /tmp/quotes-evidence",
-            "web crawl https://authorized.example/docs -C /private/cookies.json -x '/logout|/calendar/' -r '(?i)privacy|retention' -d /tmp/relevant-pages",
-            "web crawl http://127.0.0.1:8000 -a -D 2 -n 12 --no-robots -R /tmp/local-fixture.html",
+            "web crawl https://quotes.toscrape.com -D 3 -n 4 -w 1 -d /var/tmp/quotes-evidence",
+            "web crawl https://authorized.example/docs -C /private/cookies.json -x '/logout|/calendar/' -r '(?i)privacy|retention' -d /var/tmp/relevant-pages",
+            "web crawl http://127.0.0.1:8000 -a -D 2 -n 12 --no-robots -R /var/tmp/local-fixture.html",
         ],
     ),
     "doc": (
         "Inspect local document text, authorship metadata, byte hash and extracted contact candidates. Repeated --compare files produce lexical spans and byte equality, NOT a plagiarism verdict or semantic equivalence. OCR is local. --online explicitly discloses sampled words and separately checks retrieved candidates; blocked searches/pages must remain partial rather than proving originality or absence of leaks.",
         [
-            "web doc public-report.pdf -c draft.docx -c other.pdf -O -p 3 -R /tmp/local-comparison.pdf",
+            "web doc public-report.pdf -c draft.docx -c other.pdf -O -p 3 -R /var/tmp/local-comparison.pdf",
             "web doc published-paper.md -o -q exact -s 4 -n 8 -f json",
             "web doc browser-export.html -c source.txt -N -f json",
         ],
@@ -142,7 +142,7 @@ COMMANDS = {
         "Inspect original image metadata locally. --online submits a temporary EXIF-cleared pixel copy to requested visual adapters; provider blocks/empty output do not prove absent copies. Optional OCR-text search is a separate, explicitly disclosed discovery method, not visual equality or facial identity confirmation. A URL input downloads the image even without reverse upload.",
         [
             "web image ./photo.jpg -N -f json",
-            "web image ./public-logo.png -o -e yandex,bing -t -n 5 -R /tmp/image-evidence.html",
+            "web image ./public-logo.png -o -e yandex,bing -t -n 5 -R /var/tmp/image-evidence.html",
             "web image https://www.python.org/static/community_logos/python-logo-master-v3-TM.png -o -t -f json",
         ],
     ),
@@ -191,7 +191,7 @@ COMMANDS = {
         [
             "web purge",
             "make backend-down && web purge --yes",
-            "WEB_RESULTS_DIR=/tmp/web-results web purge",
+            "WEB_RESULTS_DIR=/var/tmp/kpihx-agents-scratch/web-results web purge",
         ],
     ),
     "map_search": (
@@ -229,9 +229,9 @@ COMMANDS = {
     "show": (
         "Re-render a saved web envelope without network, new collection or re-ranking. This is the correct way to compare table and JSON: two separate live searches may have different provider responses. Snapshot timestamps/provenance are preserved; it does not prove that an old source remains available.",
         [
-            "web show /tmp/web-results/search_SNAPSHOT.json",
-            "web show /tmp/web-results/search_SNAPSHOT.json -f json | jq '.data.engine_coverage'",
-            "web show /tmp/web-results/doc_SNAPSHOT.json -f table",
+            "web show /var/tmp/kpihx-agents-scratch/web-results/search_SNAPSHOT.json",
+            "web show /var/tmp/kpihx-agents-scratch/web-results/search_SNAPSHOT.json -f json | jq '.data.engine_coverage'",
+            "web show /var/tmp/kpihx-agents-scratch/web-results/doc_SNAPSHOT.json -f table",
         ],
     ),
     "archive": (
